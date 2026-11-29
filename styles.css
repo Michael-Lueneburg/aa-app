@@ -262,3 +262,8 @@ details.s11 > summary > span:first-child { flex: 1; }
 .qitem.on .qbtn { background: var(--accent); border-color: var(--accent-line); color: var(--on-accent); }
 .qitem textarea { margin-top: 6px; }
 .calm { margin: 14px 0 4px; padding: 10px 12px; border-left: 3px solid var(--warn); background: var(--surface-2); border-radius: 0 10px 10px 0; font-weight: 600; }
+
+/* 2.6: Mein Tag & guter Satz */
+textarea.grow { min-height: 44px; resize: none; overflow: hidden; line-height: 1.4; }
+.myday .lbl:first-of-type { margin-top: 4px; }
+.selfword { border-color: var(--warn); }

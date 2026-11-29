@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const { Store, D, LISTS, uid, newStep10, contentFromDefaults } = window.AA;
-  const APP_VERSION = "2.5.0";
+  const APP_VERSION = "2.6.0";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -319,10 +319,11 @@
     const quoteItem = quote && S().content.quotes.find((q) => q.text === quote.text);
 
     const affs = S().content.affirmations.filter((a) => a.text.trim());
-    const cats = [...new Set(affs.map((a) => a.cat))];
+    const cats = [...new Set(affs.map((a) => a.cat))].sort((x, y) => (y === Store.SELF_CAT) - (x === Store.SELF_CAT)); // eigene Sätze zuerst
     const favs = affs.filter((a) => a.fav);
     const curCat = view.dataset.affCat && (cats.includes(view.dataset.affCat) || (view.dataset.affCat === "★" && favs.length)) ? view.dataset.affCat
-      : (m.affirmation && cats.includes(m.affirmation.cat) ? m.affirmation.cat : (favs.length ? "★" : cats[0]));
+      : (m.affirmation && cats.includes(m.affirmation.cat) ? m.affirmation.cat
+        : (cats.includes(Store.SELF_CAT) ? Store.SELF_CAT : (favs.length ? "★" : cats[0])));
     const affList = curCat === "★" ? favs : affs.filter((a) => a.cat === curCat);
 
     view.innerHTML = `
@@ -338,8 +339,8 @@
       </section>
 
       <section class="card" id="sec-self">
-        <h2>Heute sorge ich gut für mich …</h2>
-        <p class="hint">Antippen oder eigene Einträge schreiben.</p>
+        <h2>Heute tue ich mir Gutes mit …</h2>
+        <p class="hint">Antippen oder eigene Einträge schreiben. Am Abend schaust du, was daraus geworden ist.</p>
         ${chips("morning.selfcareChips", texts("selfcareChips"), m.selfcareChips)}
         ${textRows("morning.selfcare", m.selfcare, "Eigenes", 6)}
       </section>
@@ -580,18 +581,29 @@
     const day = Store.draftDay(date);
     const e = day.evening;
     const t = e.s10;
+    // Was ich mir heute Morgen vorgenommen habe (für „Gutes für mich getan“)
+    const mm = (Store.getDay(date) || day).morning;
+    const morningPlan = [...new Set(mm.selfcare.map((x) => String(x).trim()).filter(Boolean).concat(mm.selfcareChips))];
 
     view.innerHTML = `
       ${dateBar("abend", date)}
       <h1 class="screen-title">🌙 Abendroutine ${e.done ? `<span class="badge ok">✓ abgeschlossen</span>` : ""}</h1>
 
-      <section class="card">
-        <h2>Gutes für jemanden getan</h2>
-        <textarea data-bind="evening.goodForSomeone" rows="2">${esc(e.goodForSomeone)}</textarea>
-      </section>
-      <section class="card">
-        <h2>Heute durfte ich lernen …</h2>
-        <textarea data-bind="evening.learned" rows="2">${esc(e.learned)}</textarea>
+      <section class="card myday">
+        <h2>Mein Tag</h2>
+        <label class="lbl">Gutes für jemanden getan</label>
+        <textarea class="grow" rows="1" data-bind="evening.goodForSomeone">${esc(e.goodForSomeone)}</textarea>
+
+        <label class="lbl">Gutes für mich getan</label>
+        ${morningPlan.length ? `<p class="hint">Heute Morgen wolltest du dir Gutes tun mit – antippen, was du getan hast:</p>
+          ${chips("evening.goodForMeDone", morningPlan, e.goodForMeDone)}` : ""}
+        <textarea class="grow" rows="1" data-bind="evening.goodForMe" placeholder="${morningPlan.length ? "Und sonst …" : ""}">${esc(e.goodForMe)}</textarea>
+
+        <label class="lbl">Wo war ich heute ganz bei mir? <span class="muted">– im Sein statt im Denken</span></label>
+        <textarea class="grow" rows="1" data-bind="evening.wholeMe">${esc(e.wholeMe)}</textarea>
+
+        <label class="lbl">Heute durfte ich lernen …</label>
+        <textarea class="grow" rows="1" data-bind="evening.learned">${esc(e.learned)}</textarea>
       </section>
       <section class="card" id="sec-good">
         <h2>Tolle Dinge heute</h2>
@@ -622,6 +634,12 @@
         <a class="btn ghost sm" href="#/inventur/${date}">⚡ Weitere Situation festhalten</a>
       </section>
 
+      <section class="card selfword">
+        <h2>💛 Zum Schluss: ein guter Satz über mich</h2>
+        <textarea class="grow" rows="1" data-bind="evening.selfWord" id="selfword">${esc(e.selfWord)}</textarea>
+        <p class="hint">Landet in „Meine Sätze über mich“ und kommt morgens als Kraftsatz zurück.</p>
+      </section>
+
       <section class="card actions">
         <button type="button" class="btn primary wide" id="e-done">${e.done ? "✓ Abend abgeschlossen" : "Abend abschließen"}</button>
         <div class="btnrow">
@@ -634,6 +652,7 @@
     bindDay(view, date, day);
     wireS11(date, day);
     liveStep10(day);
+    $("#selfword").addEventListener("input", (ev) => Store.syncSelfWord(date, ev.target.value));
     const commit = () => Store.commitDay(date, day);
     $("#e-done").onclick = () => {
       if (e.threeGood.slice(0, 3).some((x) => !x.trim())) return focusMissing("#sec-good", "Bitte mindestens drei tolle Dinge eintragen.");
@@ -774,6 +793,7 @@
         <h2>Konstanz</h2>
         <div class="tiles">
           <div class="tile"><span class="t-num">${a.active}</span><span class="t-lbl">Tage mit Einträgen${a.span ? ` von ${a.span}` : ""}</span></div>
+          <div class="tile"><span class="t-num">${a.selfGood}</span><span class="t-lbl">Tage, an denen ich mir Gutes getan habe</span></div>
           <div class="tile"><span class="t-num">${Store.streak()}</span><span class="t-lbl">Tage in Folge</span></div>
           <div class="tile"><span class="t-num">${a.mDone}</span><span class="t-lbl">Morgen abgeschlossen</span></div>
           <div class="tile"><span class="t-num">${a.eDone}</span><span class="t-lbl">Abend abgeschlossen</span></div>
@@ -1004,7 +1024,8 @@
     };
     $("#reset-list").onclick = async () => {
       if (await dialog({ title: "Auf Standard zurücksetzen?", text: `„${meta.title}“ wird durch die ursprüngliche Liste ersetzt. Eigene Einträge dieser Liste gehen verloren.`, okLabel: "Zurücksetzen", danger: true })) {
-        S().content[key] = contentFromDefaults(window.AA_DEFAULTS)[key]; Store.saveNow(); rerender();
+        const keep = key === "affirmations" ? S().content.affirmations.filter((x) => x.cat === Store.SELF_CAT) : []; // eigene Sätze bleiben
+        S().content[key] = contentFromDefaults(window.AA_DEFAULTS)[key].concat(keep); Store.saveNow(); rerender();
       }
     };
   }
@@ -1056,6 +1077,11 @@
       else toast(`Du hast die neueste Version (${APP_VERSION}).`);
     }, 1500);
   }
+
+  // Einzeilige Felder, die beim Schreiben mitwachsen
+  const autoGrow = (el) => { if (!el.offsetParent) return; el.style.height = "auto"; if (el.scrollHeight) el.style.height = el.scrollHeight + 2 + "px"; };
+  view.addEventListener("input", (ev) => { if (ev.target.matches && ev.target.matches("textarea.grow")) autoGrow(ev.target); });
+  new MutationObserver(() => $$("textarea.grow", view).forEach((t) => { if (!t.dataset.grown) { t.dataset.grown = "1"; autoGrow(t); } })).observe(view, { childList: true, subtree: true });
 
   window.AAUI = { $, $$, esc, toast, dialog, shareText, rerender, setCleanup, parseHash };
 
