@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const { Store, D, LISTS, uid, newStep10, contentFromDefaults } = window.AA;
-  const APP_VERSION = "2.6.0";
+  const APP_VERSION = "2.7.0";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -71,7 +71,8 @@
     const streak = Store.streak();
     $("#h-sober").textContent = sob ? `${sob.days.toLocaleString("de-DE")} Tage nüchtern` : "";
     $("#h-sober").hidden = !sob;
-    $("#h-streak").textContent = streak > 0 ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "";
+    $("#h-streak").textContent = streak > 0 ? `${streak} in Folge` : "";
+    $("#h-streak").title = streak > 0 ? `${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge` : "";
     $("#h-streak").hidden = !streak;
   }
   Store.onSaved((ok) => {
@@ -101,7 +102,9 @@
     gebet: (arg) => window.AAREAD.renderPrayer(arg),
     literatur: () => window.AAREAD.renderLibrary(),
     lesen: (arg) => window.AAREAD.renderReader(arg),
-    inventur: (arg, arg2) => renderInventory(arg, arg2)
+    inventur: (arg, arg2) => renderInventory(arg, arg2),
+    woche: (arg) => renderWeek(arg),
+    anrufen: () => renderCalls()
   };
   let cleanup = null; // z. B. PDF-Leser schließen
   const setCleanup = (fn) => { cleanup = fn; };
@@ -115,7 +118,7 @@
       // Standard: morgens die Morgenroutine, ab 17 Uhr die Abendroutine
       name = new Date().getHours() >= 17 || new Date().getHours() < S().settings.dayStartHour ? "abend" : "morgen";
     }
-    const tab = { morgen: "morgen", abend: "abend", verlauf: "verlauf", tag: "verlauf", rueckblick: "rueckblick", mehr: "mehr", inhalte: "mehr", favoriten: "mehr", gebete: "mehr", gebet: "mehr", literatur: "mehr", lesen: "mehr", inventur: "abend" }[name];
+    const tab = { morgen: "morgen", abend: "abend", verlauf: "verlauf", tag: "verlauf", rueckblick: "rueckblick", mehr: "mehr", inhalte: "mehr", favoriten: "mehr", gebete: "mehr", gebet: "mehr", literatur: "mehr", lesen: "mehr", inventur: "abend", woche: "rueckblick", anrufen: "" }[name];
     $$("#tabbar a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
     if (cleanup) { try { cleanup(); } catch (e) { /* ignorieren */ } cleanup = null; }
     document.body.classList.toggle("reading", name === "lesen");
@@ -246,7 +249,7 @@
         : `<p class="hint">Tipp: Ein Gebet mit „11. Schritt“ im Titel aus deiner Gebetesammlung erscheint hier zum Aufklappen.</p>`}
       <label class="check"><input type="checkbox" data-bind="${path}" ${prayed ? "checked" : ""}> Gebet gesprochen</label></div>`;
   }
-  const s11Stat = (x, list) => `${x.done.length}/${texts(list).length}${x.prayed ? " · 🙏" : ""}`;
+  const s11Stat = (x, list) => (x.done.length || x.prayed) ? `${x.done.length}/${texts(list).length}${x.prayed ? " · 🙏" : ""}` : "";
   function s11MorningCard(m) {
     return `<details class="card s11" data-s11="m" ${view.dataset.s11open === "m" ? "open" : ""}>
       <summary><span>🕯️ 11. Schritt – beim Erwachen</span><span class="s11-stat">${s11Stat(m.s11, "s11Morning")}</span></summary>
@@ -257,7 +260,7 @@
       ${s11PrayerBlock("morning.s11.prayed", m.s11.prayed)}
     </details>`;
   }
-  const s11EStat = (x) => `${(x.yes || []).length} × ja${x.prayed ? " · 🙏" : ""}`;
+  const s11EStat = (x) => ((x.yes || []).length || x.prayed) ? `${(x.yes || []).length} × ja${x.prayed ? " · 🙏" : ""}` : "";
   function s11EveningCard(e) {
     const x = e.s11;
     const qs = S().content.s11Evening.filter((q) => q.text.trim());
@@ -278,7 +281,7 @@
       <label class="lbl">Was will ich korrigieren?</label>
       <textarea data-bind="evening.s11.correct" rows="2">${esc(x.correct)}</textarea>
       ${s11PrayerBlock("evening.s11.prayed", x.prayed)}
-      <p class="calm">Und dann: nicht in Grübelei, Verzweiflung oder Selbstmitleid verfallen.</p>
+      <p class="calm">Und dann: Nicht in Grübelei, Verzweiflung oder Selbstmitleid verfallen.</p>
     </details>`;
   }
   function wireS11(date, day) {
@@ -425,8 +428,8 @@
       if (!m.done) { m.done = true; m.doneAt = new Date().toISOString(); commit(); Store.saveNow(); toast("Morgenroutine abgeschlossen."); rerender(); }
       else toast("Ist bereits abgeschlossen – Änderungen werden trotzdem gespeichert.");
     };
-    $("#m-share").onclick = () => shareText(Store.formatDay(date, day, "morning"));
-    $("#m-copy").onclick = () => copyText(Store.formatDay(date, day, "morning"));
+    $("#m-share").onclick = () => shareText(Store.formatDay(date, day, "morning", true));
+    $("#m-copy").onclick = () => copyText(Store.formatDay(date, day, "morning", true));
   }
   function focusMissing(sel, msg) {
     const el = $(sel);
@@ -618,6 +621,7 @@
         <h2>Mein Programm heute</h2>
         <p class="hint">Abhaken, was ich heute getan habe.</p>
         ${chips("evening.programDone", texts("program"), e.programDone)}
+        ${textRows("evening.programOther", e.programOther, "Eigenes", 10)}
       </section>
 
       ${s11EveningCard(e)}
@@ -635,7 +639,7 @@
       </section>
 
       <section class="card selfword">
-        <h2>💛 Zum Schluss: ein guter Satz über mich</h2>
+        <h2>💛 Zum Schluss: Ein guter Satz über mich</h2>
         <textarea class="grow" rows="1" data-bind="evening.selfWord" id="selfword">${esc(e.selfWord)}</textarea>
         <p class="hint">Landet in „Meine Sätze über mich“ und kommt morgens als Kraftsatz zurück.</p>
       </section>
@@ -647,7 +651,9 @@
           <button type="button" class="btn" id="e-copy">Kopieren</button>
         </div>
         <p class="hint center">Alles wird automatisch gespeichert.</p>
-      </section>`;
+      </section>
+      ${new Date(D.toUTC(date)).getUTCDay() === 0 ? `<a class="card weeklink" href="#/woche/${Store.weekStart(date)}">🗓️ Sonntag – <strong>deine Woche ansehen</strong> ›</a>` : ""}
+      ${monthAgoCard(date)}`;
 
     bindDay(view, date, day);
     wireS11(date, day);
@@ -660,8 +666,140 @@
       if (!e.done) { e.done = true; e.doneAt = new Date().toISOString(); commit(); Store.saveNow(); toast("Abendroutine abgeschlossen. Gute Nacht."); rerender(); }
       else toast("Ist bereits abgeschlossen – Änderungen werden trotzdem gespeichert.");
     };
-    $("#e-share").onclick = () => shareText(Store.formatDay(date, day, "evening"));
-    $("#e-copy").onclick = () => copyText(Store.formatDay(date, day, "evening"));
+    $("#e-share").onclick = () => shareText(Store.formatDay(date, day, "evening", true));
+    $("#e-copy").onclick = () => copyText(Store.formatDay(date, day, "evening", true));
+  }
+
+  // ---------- Heute vor einem Monat ----------
+  function monthAgoCard(date) {
+    const k = Store.monthAgo(date), d = Store.getDay(k);
+    if (!d || Store.isDayEmpty(d)) return "";
+    const e = d.evening, clean = (a) => (a || []).map((x) => String(x).trim()).filter(Boolean);
+    const rows = [
+      clean(e.threeGood).length ? `<p><strong>Tolle Dinge:</strong> ${esc(clean(e.threeGood).join(" · "))}</p>` : "",
+      (e.goodForMe || "").trim() || (e.goodForMeDone || []).length ? `<p><strong>Gutes für mich:</strong> ${esc((e.goodForMeDone || []).concat((e.goodForMe || "").trim() ? [e.goodForMe.trim()] : []).join(" · "))}</p>` : "",
+      (e.wholeMe || "").trim() ? `<p><strong>Ganz bei mir:</strong> ${esc(e.wholeMe.trim())}</p>` : "",
+      (e.selfWord || "").trim() ? `<p class="picked">„${esc(e.selfWord.trim())}“</p>` : "",
+      clean(d.morning.thankful).length ? `<p><strong>Dankbar für:</strong> ${esc(clean(d.morning.thankful).join(" · "))}</p>` : ""
+    ].filter(Boolean);
+    if (!rows.length) return "";
+    return `<details class="card monthago"><summary>📅 Heute vor einem Monat <span class="muted">· ${D.pretty(k)}</span></summary>
+      ${rows.join("")}<a class="link" href="#/tag/${k}">Ganzen Tag ansehen ›</a></details>`;
+  }
+
+  // ---------- Meine Woche ----------
+  function renderWeek(arg) {
+    const today = Store.today();
+    const start = Store.weekStart(D.valid(arg) ? arg : today);
+    const w = Store.weekSummary(start);
+    const isCurrent = start === Store.weekStart(today);
+    const list = (arr) => arr.length ? `<ul class="wlist">${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">—</p>`;
+    view.innerHTML = `
+      <div class="datebar">
+        <a class="iconbtn" href="#/woche/${D.add(start, -7)}" aria-label="Woche davor">‹</a>
+        <div class="dateinfo"><strong>🗓️ Meine Woche</strong><span>${D.pretty(w.start)} – ${D.pretty(w.end)}</span></div>
+        ${isCurrent ? `<span class="iconbtn disabled" aria-hidden="true">›</span>` : `<a class="iconbtn" href="#/woche/${D.add(start, 7)}" aria-label="Woche danach">›</a>`}
+      </div>
+      <section class="card"><div class="tiles">
+        <div class="tile"><span class="t-num">${w.mDone}/7</span><span class="t-lbl">Morgen abgeschlossen</span></div>
+        <div class="tile"><span class="t-num">${w.eDone}/7</span><span class="t-lbl">Abend abgeschlossen</span></div>
+      </div></section>
+      <section class="card"><h2>Tolle Dinge</h2>${list(w.good)}</section>
+      <section class="card"><h2>Gutes für mich getan</h2>${list(w.forMe)}</section>
+      <section class="card"><h2>Ganz bei mir war ich</h2>${list(w.whole)}</section>
+      <section class="card"><h2>Gelernt</h2>${list(w.learned)}</section>
+      ${w.topFeel.length ? `<section class="card"><h2>Häufigste Gefühle im 10. Schritt</h2><p>${esc(w.topFeel.join(" · "))}</p></section>` : ""}
+      <section class="card selfword"><h2>💛 Meine guten Sätze</h2>${w.words.length ? w.words.map((x) => `<p class="picked">„${esc(x)}“</p>`).join("") : `<p class="hint">—</p>`}</section>
+      <section class="card actions"><div class="btnrow">
+        <button type="button" class="btn" id="w-share">Teilen</button>
+        <button type="button" class="btn" id="w-copy">Kopieren</button>
+      </div></section>`;
+    $("#w-share").onclick = () => shareText(Store.formatWeek(w));
+    $("#w-copy").onclick = () => copyText(Store.formatWeek(w));
+  }
+
+  // ---------- Anrufen ----------
+  // Telefonnummer für WhatsApp in internationales Format bringen (Deutschland als Standard)
+  const waNumber = (tel) => {
+    let n = String(tel || "").replace(/[^\d+]/g, "");
+    if (n.startsWith("+")) n = n.slice(1);
+    else if (n.startsWith("00")) n = n.slice(2);
+    else if (n.startsWith("0")) n = "49" + n.slice(1);
+    return n;
+  };
+  const telLink = (tel) => String(tel || "").replace(/[^\d+]/g, "");
+  const pickerOK = () => "contacts" in navigator && "ContactsManager" in window;
+  async function pickContacts(multiple) {
+    try {
+      const res = await navigator.contacts.select(["name", "tel"], { multiple });
+      return res.map((c) => {
+        const tels = (c.tel || []).filter(Boolean);
+        const mobile = tels.find((t) => /^(\+49|0049|0)1/.test(t.replace(/[\s()/-]/g, ""))) || tels[0];
+        return mobile ? { name: (c.name || [])[0] || mobile, tel: mobile } : null;
+      }).filter(Boolean);
+    } catch (e) { return []; }
+  }
+  async function enterContact() {
+    const name = await dialog({ title: "Name", input: { label: "Wie heißt die Person?" }, okLabel: "Weiter" });
+    if (!name || !name.trim()) return null;
+    const tel = await dialog({ title: "Telefonnummer", input: { label: name.trim(), type: "tel" }, okLabel: "Speichern" });
+    if (!tel || !telLink(tel)) return null;
+    return { name: name.trim(), tel: tel.trim() };
+  }
+  function renderCalls() {
+    const c = S().settings.contacts;
+    const actions = (p) => `<div class="callbtns">
+        <a class="btn primary" href="tel:${telLink(p.tel)}">📞 Anrufen</a>
+        <a class="btn" href="https://wa.me/${waNumber(p.tel)}" target="_blank" rel="noopener">💬 WhatsApp</a></div>`;
+    const addBtns = (kind) => `${pickerOK() ? `<button type="button" class="btn" data-pick="${kind}">👤 Aus Kontakten wählen</button>` : ""}
+        <button type="button" class="btn ghost sm" data-manual="${kind}">Von Hand eingeben</button>`;
+    view.innerHTML = `
+      <h1 class="screen-title">📞 Anrufen</h1>
+      <section class="card sponsor">
+        <h2>Mein Sponsor</h2>
+        ${c.sponsor ? `<p class="callname">${esc(c.sponsor.name)} <span class="muted">${esc(c.sponsor.tel)}</span></p>${actions(c.sponsor)}`
+          : `<p class="hint">Noch niemand hinterlegt.</p><div class="btnrow">${addBtns("sponsor")}</div>`}
+      </section>
+      <section class="card">
+        <h2>Meine Leute</h2>
+        ${c.others.length ? `<ul class="calllist">${c.others.map((p) => `<li>
+            <span class="callname">${esc(p.name)}</span>
+            <a class="iconbtn" href="tel:${telLink(p.tel)}" aria-label="${esc(p.name)} anrufen">📞</a>
+            <a class="iconbtn" href="https://wa.me/${waNumber(p.tel)}" target="_blank" rel="noopener" aria-label="WhatsApp an ${esc(p.name)}">💬</a>
+          </li>`).join("")}</ul>` : `<p class="hint">Noch niemand hinterlegt.</p>`}
+        <div class="btnrow">${addBtns("other")}</div>
+      </section>
+      ${c.sponsor || c.others.length ? `<details class="card"><summary>Liste bearbeiten</summary>
+        <ul class="editlist">
+          ${c.sponsor ? `<li><span class="grow">Sponsor: ${esc(c.sponsor.name)}</span>${pickerOK() ? `<button type="button" class="btn sm" data-pick="sponsor">Ändern</button>` : `<button type="button" class="btn sm" data-manual="sponsor">Ändern</button>`}<button type="button" class="iconbtn sm" data-rm="sponsor" aria-label="Entfernen">×</button></li>` : ""}
+          ${c.others.map((p, i) => `<li><span class="grow">${esc(p.name)}</span>
+            <button type="button" class="iconbtn sm" data-mv="${i}" ${i === 0 ? "disabled" : ""} aria-label="nach oben">↑</button>
+            <button type="button" class="iconbtn sm" data-rm="${i}" aria-label="Entfernen">×</button></li>`).join("")}
+        </ul></details>` : ""}
+      ${pickerOK() ? "" : `<p class="hint center">Die Kontaktauswahl funktioniert in Chrome auf Android. Hier bitte von Hand eingeben.</p>`}`;
+    const done = () => { Store.saveNow(); rerender(); };
+    $$("[data-pick]").forEach((b) => b.onclick = async () => {
+      const kind = b.dataset.pick;
+      const res = await pickContacts(kind === "other");
+      if (!res.length) return;
+      if (kind === "sponsor") c.sponsor = res[0];
+      else res.forEach((p) => { if (!c.others.some((x) => telLink(x.tel) === telLink(p.tel))) c.others.push(p); });
+      done();
+    });
+    $$("[data-manual]").forEach((b) => b.onclick = async () => {
+      const p = await enterContact();
+      if (!p) return;
+      if (b.dataset.manual === "sponsor") c.sponsor = p; else c.others.push(p);
+      done();
+    });
+    $$("[data-rm]").forEach((b) => b.onclick = async () => {
+      const k = b.dataset.rm;
+      const who = k === "sponsor" ? c.sponsor.name : c.others[Number(k)].name;
+      if (!(await dialog({ title: `${who} entfernen?`, text: "Nur aus dieser Liste – deine Kontakte bleiben unberührt.", okLabel: "Entfernen", danger: true }))) return;
+      if (k === "sponsor") c.sponsor = null; else c.others.splice(Number(k), 1);
+      done();
+    });
+    $$("[data-mv]").forEach((b) => b.onclick = () => { const i = Number(b.dataset.mv); [c.others[i - 1], c.others[i]] = [c.others[i], c.others[i - 1]]; done(); });
   }
 
   // ---------- Verlauf ----------
@@ -709,10 +847,11 @@
       const from = $("#ex-from").value, to = $("#ex-to").value;
       const ks = Object.keys(st.days).filter((k) => k >= from && k <= to && !Store.isDayEmpty(st.days[k])).sort();
       if (!ks.length) { toast("Keine Einträge in diesem Zeitraum."); return null; }
-      return { text: ks.map((k) => Store.formatDay(k, st.days[k])).join("\n\n━━━━━━━━━━━━\n\n"), from, to };
+      const join = (share) => ks.map((k) => Store.formatDay(k, st.days[k], undefined, share)).join("\n\n━━━━━━━━━━━━\n\n");
+      return { text: join(false), shareText: join(true), from, to };
     };
     $("#ex-file").onclick = () => { const r = rangeText(); if (r) downloadFile(`AA-Reflektion_${r.from}_bis_${r.to}.txt`, Store.plain(r.text), "text/plain;charset=utf-8"); };
-    $("#ex-share").onclick = () => { const r = rangeText(); if (r) shareText(r.text); };
+    $("#ex-share").onclick = () => { const r = rangeText(); if (r) shareText(r.shareText); };
   }
 
   function renderDayDetail(date) {
@@ -735,7 +874,7 @@
           <button type="button" class="btn danger-ghost" id="d-del">Tag löschen</button>
         </div>
       </section>`;
-    $("#d-share").onclick = () => shareText(Store.formatDay(date, day));
+    $("#d-share").onclick = () => shareText(Store.formatDay(date, day, undefined, true));
     $("#d-file").onclick = () => downloadFile(`AA-Reflektion_${date}.txt`, Store.plain(Store.formatDay(date, day)), "text/plain;charset=utf-8");
     $("#d-del").onclick = async () => {
       if (await dialog({ title: "Tag löschen?", text: `Alle Einträge vom ${D.pretty(date)} werden entfernt.`, okLabel: "Löschen", danger: true })) {
@@ -789,6 +928,7 @@
       <div class="seg wide" role="group" aria-label="Zeitraum">
         ${opts.map(([v, l]) => `<button type="button" class="${rangeSel === v ? "on" : ""}" data-range="${v}">${l}</button>`).join("")}
       </div>
+      <a class="card weeklink" href="#/woche">🗓️ <strong>Meine Woche</strong> – Tolle Dinge, Gutes für mich, gute Sätze ›</a>
       <section class="card">
         <h2>Konstanz</h2>
         <div class="tiles">
@@ -923,6 +1063,17 @@
       </section>
 
       <section class="card">
+        <h2>Teilen – was soll mit?</h2>
+        <p class="hint">Gilt für „Teilen“ und „Kopieren“. Im Verlauf und in Textdateien bleibt alles drin.</p>
+        <details><summary>Morgen</summary>
+          ${Store.SHARE_SECTIONS.morning.map(([k, l]) => `<label class="check"><input type="checkbox" data-share="${k}" ${st.settings.share[k] !== false ? "checked" : ""}> ${esc(l)}</label>`).join("")}
+        </details>
+        <details><summary>Abend</summary>
+          ${Store.SHARE_SECTIONS.evening.map(([k, l]) => `<label class="check"><input type="checkbox" data-share="${k}" ${st.settings.share[k] !== false ? "checked" : ""}> ${esc(l)}</label>`).join("")}
+        </details>
+      </section>
+
+      <section class="card">
         <h2>Einstellungen</h2>
         <label class="lbl" for="set-name">Name (optional)</label>
         <input type="text" id="set-name" value="${esc(st.settings.name)}">
@@ -949,6 +1100,7 @@
     $("#set-daystart").onchange = (e) => { s.dayStartHour = Number(e.target.value); Store.saveNow(); };
     $("#set-remind").onchange = (e) => { s.backupReminderDays = Number(e.target.value); Store.saveNow(); };
     $("#set-theme").onchange = (e) => { s.theme = e.target.value; applyTheme(); Store.saveNow(); };
+    $$("[data-share]").forEach((cb) => cb.onchange = () => { if (cb.checked) delete s.share[cb.dataset.share]; else s.share[cb.dataset.share] = false; Store.saveNow(); });
     $("#b-make").onclick = createBackup;
     $("#upd-check").onclick = checkForUpdate;
     $("#b-load").onclick = () => $("#b-file").click();

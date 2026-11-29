@@ -76,7 +76,9 @@
       schema: SCHEMA,
       createdAt: new Date().toISOString(),
       savedAt: null,
-      settings: { name: "", soberDate: null, dayStartHour: 4, backupReminderDays: 7, theme: "dark", prayerFont: 19, readerNight: false, readerZoom: 1 },
+      settings: { name: "", soberDate: null, dayStartHour: 4, backupReminderDays: 7, theme: "dark", prayerFont: 19, readerNight: false, readerZoom: 1,
+        share: {}, // Abschnitt-Schlüssel -> false = beim Teilen weglassen
+        contacts: { sponsor: null, others: [] } },
       content: contentFromDefaults(window.AA_DEFAULTS),
       quoteQueue: [],
       quoteOfDay: null, // { date, id }
@@ -90,7 +92,7 @@
     return {
       morning: { thankful: [""], selfcare: [""], selfcareChips: [], focus: [], focusNote: "", affirmation: null, quote: null, done: false, doneAt: null,
         s11: { done: [], unsure: "", prayed: false } },
-      evening: { goodForSomeone: "", goodForMe: "", goodForMeDone: [], wholeMe: "", selfWord: "", learned: "", threeGood: ["", "", ""], programDone: [], step10: null, specialThanks: "", s10: null, done: false, doneAt: null,
+      evening: { goodForSomeone: "", goodForMe: "", goodForMeDone: [], wholeMe: "", selfWord: "", learned: "", threeGood: ["", "", ""], programDone: [], programOther: [""], step10: null, specialThanks: "", s10: null, done: false, doneAt: null,
         s11: { yes: [], notes: {}, qtext: {}, correct: "", prayed: false } },
       inventories: [], // Schnell-Inventuren (10. Schritt tagsüber), gleicher Aufbau wie s10 plus id/time/done
       updatedAt: null
@@ -108,6 +110,8 @@
     const base = initState();
     const out = Object.assign(base, st);
     out.settings = Object.assign(initState().settings, st.settings || {});
+    out.settings.share = Object.assign({}, out.settings.share || {});
+    out.settings.contacts = Object.assign({ sponsor: null, others: [] }, out.settings.contacts || {});
     out.meta = Object.assign(initState().meta, { contentRev: 1 }, st.meta || {});
     out.content = Object.assign(contentFromDefaults(window.AA_DEFAULTS), st.content || {});
     out.days = out.days || {};
@@ -253,7 +257,7 @@
       const m = day.morning, e = day.evening;
       const any = (a) => (a || []).some((x) => String(x).trim());
       return !(any(m.thankful) || any(m.selfcare) || m.selfcareChips.length || m.focus.length || m.focusNote.trim() || m.affirmation ||
-        e.goodForSomeone.trim() || e.learned.trim() || (e.goodForMe || "").trim() || (e.goodForMeDone || []).length || (e.wholeMe || "").trim() || (e.selfWord || "").trim() || any(e.threeGood) || e.programDone.length || e.step10 !== null || m.done || e.done || (day.inventories || []).length ||
+        e.goodForSomeone.trim() || e.learned.trim() || (e.goodForMe || "").trim() || (e.goodForMeDone || []).length || (e.wholeMe || "").trim() || (e.selfWord || "").trim() || any(e.threeGood) || e.programDone.length || any(e.programOther) || e.step10 !== null || m.done || e.done || (day.inventories || []).length ||
         (m.s11 && (m.s11.done.length || m.s11.unsure.trim() || m.s11.prayed)) || (e.s11 && ((e.s11.yes || []).length || (e.s11.correct || "").trim() || e.s11.prayed || (e.s11.flags || []).length || (e.s11.done || []).length || (e.s11.note || "").trim())));
     },
     // „Ein guter Satz über mich“ wandert in die eigene Kraftsatz-Kategorie (ein Eintrag pro Tag)
@@ -331,6 +335,55 @@
       return { since: s, days, y, m, d: dd, reached, next, nextIn: next ? D.diff(today, next.date) : null };
     },
 
+    // ---------- Heute vor einem Monat ----------
+    monthAgo(date) {
+      const [y, m, d] = date.split("-").map(Number);
+      const last = new Date(Date.UTC(y, m - 1, 0)).getUTCDate(); // Tage im Vormonat
+      const t = new Date(Date.UTC(y, m - 2, Math.min(d, last)));
+      return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}-${String(t.getUTCDate()).padStart(2, "0")}`;
+    },
+    // ---------- Woche (Mo–So) ----------
+    weekStart(date) {
+      const wd = (new Date(D.toUTC(date)).getUTCDay() + 6) % 7; // Mo = 0
+      return D.add(date, -wd);
+    },
+    weekSummary(start) {
+      const F = this._fmt, days = [], good = [], forMe = [], whole = [], words = [], learned = [];
+      const feel = {};
+      let mDone = 0, eDone = 0;
+      for (let i = 0; i < 7; i++) {
+        const k = D.add(start, i), d = this.state.days[k];
+        days.push(k);
+        if (!d || this.isDayEmpty(d)) continue;
+        const e = d.evening, tag = D.weekday(k);
+        if (d.morning.done) mDone++;
+        if (e.done) eDone++;
+        if (F.clean(e.threeGood).length) good.push(`${tag}: ${F.clean(e.threeGood).join(" · ")}`);
+        const me = (e.goodForMeDone || []).concat((e.goodForMe || "").trim() ? [e.goodForMe.trim()] : []);
+        if (me.length) forMe.push(`${tag}: ${me.join(", ")}`);
+        if ((e.wholeMe || "").trim()) whole.push(`${tag}: ${e.wholeMe.trim()}`);
+        if ((e.selfWord || "").trim()) words.push(e.selfWord.trim());
+        if (e.learned.trim()) learned.push(`${tag}: ${e.learned.trim()}`);
+        const invs = (d.inventories || []).concat(e.step10 === true && e.s10 ? [e.s10] : []);
+        invs.forEach((t) => t.feelings.forEach((f) => { feel[f] = (feel[f] || 0) + 1; }));
+      }
+      const topFeel = Object.entries(feel).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f, c]) => `${f} (${c}×)`);
+      return { start, end: D.add(start, 6), days, mDone, eDone, good, forMe, whole, words, learned, topFeel };
+    },
+    formatWeek(w) {
+      const F = this._fmt;
+      const body = F.blocks([
+        `Morgen ${w.mDone}/7 · Abend ${w.eDone}/7`,
+        F.sec("Tolle Dinge", F.list(w.good)),
+        F.sec("Gutes für mich getan", F.list(w.forMe)),
+        F.sec("Ganz bei mir war ich", F.list(w.whole)),
+        F.sec("Gelernt", F.list(w.learned)),
+        w.topFeel.length ? F.sec("Häufigste Gefühle im 10. Schritt", w.topFeel.join(" · ")) : "",
+        F.sec("💛 Meine guten Sätze", w.words.map((x) => F.quote(x)).join("\n"))
+      ]);
+      return `🗓️ *Meine Woche · ${D.short(w.start)}–${D.short(w.end)}*\n\n${body}`;
+    },
+
     // ---------- Auswertung ----------
     daysInRange(fromDate) {
       return Object.keys(this.state.days).filter((k) => !fromDate || k >= fromDate).sort();
@@ -350,7 +403,7 @@
         if (day.morning.done) mDone++;
         if (day.evening.done) eDone++;
         if ((day.evening.goodForMe || "").trim() || (day.evening.goodForMeDone || []).length) selfGood++;
-        day.evening.programDone.forEach((p) => count(program, p));
+        day.evening.programDone.concat((day.evening.programOther || []).map((x) => String(x).trim()).filter(Boolean)).forEach((p) => count(program, p));
         const invs = [];
         if (day.evening.step10 === true && day.evening.s10) invs.push({ t: day.evening.s10, ref: "e" });
         (day.inventories || []).forEach((t) => invs.push({ t, ref: t.id }));
@@ -382,45 +435,58 @@
     plain(text) {
       return text.replace(/\*([^*\n]+)\*/g, "$1").replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?]|$)/gm, "$1$2");
     },
-    formatMorning(day, date) {
-      const F = this._fmt, m = day.morning;
+    // Abschnitte, die man unter „Mehr → Teilen“ abwählen kann
+    SHARE_SECTIONS: {
+      morning: [["m.thankful", "Ich bin dankbar für"], ["m.selfcare", "Heute tue ich mir Gutes mit"], ["m.focus", "Nur für heute"],
+        ["m.affirmation", "Mein Kraftsatz"], ["m.quote", "Spruch des Tages"], ["m.s11", "11. Schritt (Unentschlossen bei …)"]],
+      evening: [["e.goodForSomeone", "Gutes für jemanden getan"], ["e.goodForMe", "Gutes für mich getan"], ["e.wholeMe", "Ganz bei mir"],
+        ["e.learned", "Heute durfte ich lernen"], ["e.threeGood", "Tolle Dinge"], ["e.program", "Mein Programm"], ["e.s11", "11. Schritt – Rückschau"],
+        ["e.special", "Besonders dankbar"], ["e.s10", "10. Schritt (auch Schnell-Inventur)"], ["e.selfWord", "Ein guter Satz über mich"]]
+    },
+    _on(key, share) { return !share || this.state.settings.share[key] !== false; },
+    formatMorning(day, date, share) {
+      const F = this._fmt, m = day.morning, on = (k) => this._on(k, share);
       const self = F.clean(m.selfcare).concat(m.selfcareChips);
       const focus = F.clean(m.focus).map((x) => x.replace(/^Nur für heute,?\s*/i, "… "));
       const body = F.blocks([
-        F.sec("Ich bin dankbar für", F.list(F.clean(m.thankful))),
-        F.sec("Heute tue ich mir Gutes mit", F.list(self)),
-        F.sec("Nur für heute", [F.list(focus), m.focusNote.trim() ? `↳ ${m.focusNote.trim()}` : ""].filter(Boolean).join("\n")),
-        m.affirmation ? F.sec("Mein Kraftsatz", F.quote(m.affirmation.text)) : "",
-        m.quote ? F.sec("Spruch des Tages", F.quote(m.quote.text)) : "",
-        this.fmtS11Morning(m.s11)
+        on("m.thankful") ? F.sec("Ich bin dankbar für", F.list(F.clean(m.thankful))) : "",
+        on("m.selfcare") ? F.sec("Heute tue ich mir Gutes mit", F.list(self)) : "",
+        on("m.focus") ? F.sec("Nur für heute", [F.list(focus), m.focusNote.trim() ? `↳ ${m.focusNote.trim()}` : ""].filter(Boolean).join("\n")) : "",
+        on("m.affirmation") && m.affirmation ? F.sec("Mein Kraftsatz", F.quote(m.affirmation.text)) : "",
+        on("m.quote") && m.quote ? F.sec("Spruch des Tages", F.quote(m.quote.text)) : "",
+        on("m.s11") ? this.fmtS11Morning(m.s11) : ""
       ]);
       return body ? `🌅 *Morgen${date ? " · " + D.pretty(date) : ""}*\n\n${body}` : "";
     },
-    formatEvening(day, date) {
-      const F = this._fmt, e = day.evening;
+    programList(e) {
+      return e.programDone.concat((e.programOther || []).map((x) => String(x).trim()).filter(Boolean));
+    },
+    formatEvening(day, date, share) {
+      const F = this._fmt, e = day.evening, on = (k) => this._on(k, share);
+      const prog = this.programList(e);
       const parts = [
-        e.goodForSomeone.trim() ? F.sec("Gutes für jemanden getan", e.goodForSomeone.trim()) : "",
-        F.sec("Gutes für mich getan", [F.list(e.goodForMeDone || []), (e.goodForMe || "").trim()].filter(Boolean).join("\n")),
-        (e.wholeMe || "").trim() ? F.sec("Ganz bei mir war ich", e.wholeMe.trim()) : "",
-        e.learned.trim() ? F.sec("Heute durfte ich lernen", e.learned.trim()) : "",
-        F.sec("Tolle Dinge heute", F.list(F.clean(e.threeGood))),
-        e.programDone.length ? F.sec("Mein Programm heute", e.programDone.join(" · ")) : "",
-        this.fmtS11Evening(e.s11) ? "┈┈┈┈┈┈┈┈┈┈┈┈\n" + this.fmtS11Evening(e.s11) : "",
-        e.step10 === false && e.specialThanks.trim() ? F.sec("Besonders dankbar bin ich für", e.specialThanks.trim()) : ""
+        on("e.goodForSomeone") && e.goodForSomeone.trim() ? F.sec("Gutes für jemanden getan", e.goodForSomeone.trim()) : "",
+        on("e.goodForMe") ? F.sec("Gutes für mich getan", [F.list(e.goodForMeDone || []), (e.goodForMe || "").trim()].filter(Boolean).join("\n")) : "",
+        on("e.wholeMe") && (e.wholeMe || "").trim() ? F.sec("Ganz bei mir war ich", e.wholeMe.trim()) : "",
+        on("e.learned") && e.learned.trim() ? F.sec("Heute durfte ich lernen", e.learned.trim()) : "",
+        on("e.threeGood") ? F.sec("Tolle Dinge heute", F.list(F.clean(e.threeGood))) : "",
+        on("e.program") && prog.length ? F.sec("Mein Programm heute", prog.join(" · ")) : "",
+        on("e.s11") && this.fmtS11Evening(e.s11) ? "┈┈┈┈┈┈┈┈┈┈┈┈\n" + this.fmtS11Evening(e.s11) : "",
+        on("e.special") && e.step10 === false && e.specialThanks.trim() ? F.sec("Besonders dankbar bin ich für", e.specialThanks.trim()) : ""
       ];
       const line = "┈┈┈┈┈┈┈┈┈┈┈┈\n";
-      (day.inventories || []).forEach((t) => { const x = this.formatStep10(t, `⚡ 10. Schritt${t.time ? " · " + t.time : ""}`); if (x) parts.push(line + x); });
-      if (e.step10 === true && e.s10) { const x = this.formatStep10(e.s10, "🔎 10. Schritt"); if (x) parts.push(line + x); }
-      if ((e.selfWord || "").trim()) parts.push(line + F.sec("💛 Ein guter Satz über mich", F.quote(e.selfWord.trim())));
+      if (on("e.s10")) {
+        (day.inventories || []).forEach((t) => { const x = this.formatStep10(t, `⚡ 10. Schritt${t.time ? " · " + t.time : ""}`); if (x) parts.push(line + x); });
+        if (e.step10 === true && e.s10) { const x = this.formatStep10(e.s10, "🔎 10. Schritt"); if (x) parts.push(line + x); }
+      }
+      if (on("e.selfWord") && (e.selfWord || "").trim()) parts.push(line + F.sec("💛 Ein guter Satz über mich", F.quote(e.selfWord.trim())));
       const body = F.blocks(parts);
       return body ? `🌙 *Abend${date ? " · " + D.pretty(date) : ""}*\n\n${body}` : "";
     },
+    // Morgens nur noch der eigene Text, keine Zählzeile
     fmtS11Morning(x) {
-      if (!x || !(x.done.length || x.unsure.trim() || x.prayed)) return "";
-      const n = this.state.content.s11Morning.filter((i) => i.text.trim()).length;
-      const lines = [`🕯️ *11. Schritt:* ${x.done.length} von ${n}${x.prayed ? " · 🙏 Gebet gesprochen" : ""}`];
-      if (x.unsure.trim()) lines.push(`*Unentschlossen bin ich bei:* ${x.unsure.trim()}`);
-      return lines.join("\n");
+      if (!x || !(x.unsure || "").trim()) return "";
+      return this._fmt.sec("Unentschlossen bin ich bei", x.unsure.trim());
     },
     fmtS11Evening(x) {
       if (!x) return "";
@@ -498,10 +564,10 @@
       lines.push("Dein Wille geschehe, nicht meiner.");
       return lines.join("\n");
     },
-    formatDay(date, day, which) {
+    formatDay(date, day, which, share) {
       const parts = [];
-      if (which !== "evening") parts.push(this.formatMorning(day, date));
-      if (which !== "morning") parts.push(this.formatEvening(day, date));
+      if (which !== "evening") parts.push(this.formatMorning(day, date, share));
+      if (which !== "morning") parts.push(this.formatEvening(day, date, share));
       return parts.filter(Boolean).join("\n\n— — —\n\n") || `${D.pretty(date)}: keine Einträge`;
     },
 

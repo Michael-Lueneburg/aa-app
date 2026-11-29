@@ -267,3 +267,25 @@ details.s11 > summary > span:first-child { flex: 1; }
 textarea.grow { min-height: 44px; resize: none; overflow: hidden; line-height: 1.4; }
 .myday .lbl:first-of-type { margin-top: 4px; }
 .selfword { border-color: var(--warn); }
+
+/* 2.7 */
+.hbtn.call { padding: 5px 9px; }
+.weeklink { display: block; text-decoration: none; color: var(--text); border-color: var(--head); }
+.weeklink strong { color: var(--head); }
+.monthago summary { color: var(--head); font-weight: 600; font-size: 15px; }
+.monthago p { margin: 8px 0; }
+.wlist { margin: 4px 0 0 18px; padding: 0; }
+.wlist li { margin: 4px 0; }
+.sponsor { border-color: var(--warn); }
+.callname { font-size: 18px; font-weight: 600; margin: 4px 0 10px; }
+.callbtns { display: flex; gap: 8px; }
+.callbtns .btn { flex: 1; }
+.calllist { list-style: none; padding: 0; margin: 0; }
+.calllist li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.calllist .callname { flex: 1; margin: 0; font-size: 16px; }
+.editlist .grow { flex: 1; }
+@media (max-width: 440px) {
+  .topbar { gap: 5px; padding-left: 8px; padding-right: 8px; }
+  .hpill, .hbtn { font-size: 12px; padding: 4px 8px; }
+  .hstats { gap: 5px; }
+}
