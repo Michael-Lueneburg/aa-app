@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const { Store, D, LISTS, uid, newStep10, contentFromDefaults } = window.AA;
-  const APP_VERSION = "2.7.0";
+  const APP_VERSION = "2.8.0";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -249,7 +249,7 @@
         : `<p class="hint">Tipp: Ein Gebet mit „11. Schritt“ im Titel aus deiner Gebetesammlung erscheint hier zum Aufklappen.</p>`}
       <label class="check"><input type="checkbox" data-bind="${path}" ${prayed ? "checked" : ""}> Gebet gesprochen</label></div>`;
   }
-  const s11Stat = (x, list) => (x.done.length || x.prayed) ? `${x.done.length}/${texts(list).length}${x.prayed ? " · 🙏" : ""}` : "";
+  const s11Stat = () => ""; // Morgens kein Zähler mehr (2.8)
   function s11MorningCard(m) {
     return `<details class="card s11" data-s11="m" ${view.dataset.s11open === "m" ? "open" : ""}>
       <summary><span>🕯️ 11. Schritt – beim Erwachen</span><span class="s11-stat">${s11Stat(m.s11, "s11Morning")}</span></summary>
@@ -348,9 +348,10 @@
         ${textRows("morning.selfcare", m.selfcare, "Eigenes", 6)}
       </section>
 
-      <section class="card">
-        <h2>Nur für heute …</h2>
-        ${chips("morning.focus", texts("ninePoints"), m.focus, "stack")}
+      <section class="card" id="sec-focus">
+        <h2>Gestern – Heute – Morgen <span class="h2sub">/ Nur für heute</span></h2>
+        <p class="hint">Welcher Satz steht heute im besonderen Fokus? Antippen öffnet den ganzen Text.</p>
+        ${focusList(m)}
         <label class="lbl" for="focusNote">Mini-Absicht</label>
         <input type="text" id="focusNote" data-bind="morning.focusNote" value="${esc(m.focusNote)}" placeholder="Heute konkret tue ich …">
       </section>
@@ -399,6 +400,12 @@
     bindBanner();
     const commit = () => Store.commitDay(date, day);
 
+    // Nur ein Fokus-Satz: Antippen wählt ihn, nochmal Antippen hebt die Wahl auf
+    $$("[data-focus]").forEach((b) => b.onclick = () => {
+      const t = b.dataset.focus;
+      m.focus = m.focus.length === 1 && m.focus[0] === t ? [] : [t];
+      commit(); rerender();
+    });
     $("#aff-cat").onchange = (e) => { view.dataset.affCat = e.target.value; view.dataset.affOpen = "1"; rerender(); };
     $("#aff-rand").onclick = () => {
       const pool = affList.length ? affList : affs;
@@ -430,6 +437,18 @@
     };
     $("#m-share").onclick = () => shareText(Store.formatDay(date, day, "morning", true));
     $("#m-copy").onclick = () => copyText(Store.formatDay(date, day, "morning", true));
+  }
+  // „Gestern – Heute – Morgen / Nur für heute“: kurze Sätze, der gewählte klappt seinen ausführlichen Text auf
+  function focusList(m) {
+    const items = S().content.ninePoints.filter((x) => x.text.trim());
+    const extra = m.focus.filter((t) => !items.some((x) => x.text === t)).map((t) => ({ text: t, detail: "" })); // gewählt, inzwischen geändert
+    return `<div class="qlist focuslist">${items.concat(extra).map((x) => {
+      const on = m.focus.includes(x.text);
+      return `<div class="qitem ${on ? "on" : ""}">
+        <button type="button" class="qbtn" data-focus="${esc(x.text)}" aria-pressed="${on}">${on ? "✓ " : ""}${esc(x.text)}</button>
+        ${on && (x.detail || "").trim() ? `<p class="fdetail">${esc(x.detail)}</p>` : ""}
+      </div>`;
+    }).join("")}</div>`;
   }
   function focusMissing(sel, msg) {
     const el = $(sel);
@@ -1127,9 +1146,11 @@
     const save = () => Store.scheduleSave();
     let body;
     if (!meta.grouped) {
-      body = `${meta.pairs ? `<p class="hint">Links der Charakterfehler, rechts das Gegenteil – daraus entstehen im 10. Schritt die Eigenschaften und das Gebet.</p>` : ""}<ul class="editlist">${list.map((it, i) => `<li>
+      body = `${meta.pairs ? `<p class="hint">Links der Charakterfehler, rechts das Gegenteil – daraus entstehen im 10. Schritt die Eigenschaften und das Gebet.</p>` : ""}${meta.detail ? `<p class="hint">Oben die Kurzfassung, darunter der ausführliche Text. Er klappt morgens auf, wenn du den Satz als Fokus wählst.</p>` : ""}<ul class="editlist">${list.map((it, i) => `<li>
           ${meta.pairs ? `<div class="pairin"><input type="text" data-edit="${it.id}" value="${esc(it.text)}" aria-label="Charakterfehler ${i + 1}" placeholder="Charakterfehler">
             <input type="text" data-edit-opp="${it.id}" value="${esc(it.opposite || "")}" aria-label="Gegenteil ${i + 1}" placeholder="Gegenteil"></div>`
+          : meta.detail ? `<div class="detailin"><input type="text" data-edit="${it.id}" value="${esc(it.text)}" aria-label="Satz ${i + 1}" placeholder="Kurzfassung">
+            <textarea rows="4" data-edit-detail="${it.id}" aria-label="Ausführlicher Text ${i + 1}" placeholder="Ausführlicher Text (optional)">${esc(it.detail || "")}</textarea></div>`
           : `<input type="text" data-edit="${it.id}" value="${esc(it.text)}" aria-label="Eintrag ${i + 1}">`}
           <button type="button" class="iconbtn sm" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="nach oben">↑</button>
           <button type="button" class="iconbtn sm" data-del="${it.id}" aria-label="löschen">×</button></li>`).join("")}</ul>
@@ -1153,6 +1174,7 @@
 
     $$("[data-edit]").forEach((el) => el.oninput = () => { list.find((x) => x.id === el.dataset.edit).text = el.value; save(); });
     $$("[data-edit-opp]").forEach((el) => el.oninput = () => { list.find((x) => x.id === el.dataset.editOpp).opposite = el.value; save(); });
+    $$("[data-edit-detail]").forEach((el) => el.oninput = () => { list.find((x) => x.id === el.dataset.editDetail).detail = el.value; save(); });
     $$("[data-del]").forEach((el) => el.onclick = () => {
       const i = list.findIndex((x) => x.id === el.dataset.del);
       const [removed] = list.splice(i, 1); save(); rerender();
@@ -1161,7 +1183,7 @@
     $$("[data-up]").forEach((el) => el.onclick = () => { const i = Number(el.dataset.up); [list[i - 1], list[i]] = [list[i], list[i - 1]]; save(); rerender(); });
     $$("[data-fav]").forEach((el) => el.onclick = () => { const it = list.find((x) => x.id === el.dataset.fav); it.fav = !it.fav; save(); rerender(); });
     $$("[data-new]").forEach((el) => el.onclick = () => {
-      const item = meta.grouped ? { id: uid(), cat: el.dataset.new, text: "", fav: false } : (meta.pairs ? { id: uid(), text: "", opposite: "" } : { id: uid(), text: "" });
+      const item = meta.grouped ? { id: uid(), cat: el.dataset.new, text: "", fav: false } : (meta.pairs ? { id: uid(), text: "", opposite: "" } : meta.detail ? { id: uid(), text: "", detail: "" } : { id: uid(), text: "" });
       if (meta.grouped) { const last = list.map((x) => x.cat).lastIndexOf(el.dataset.new); list.splice(last + 1, 0, item); } else list.push(item);
       save(); rerender(); const inp = $(`[data-edit="${item.id}"]`); inp && inp.focus();
     });

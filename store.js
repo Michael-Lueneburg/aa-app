@@ -44,7 +44,8 @@
       return out;
     };
     return {
-      ninePoints: simple(src.ninePoints),
+      // Neun Punkte: [Kurzfassung, ausführlicher Text] (ab 2.8) oder nur Text
+      ninePoints: src.ninePoints.map((x) => Array.isArray(x) ? { id: uid(), text: x[0], detail: x[1] || "" } : { id: uid(), text: x, detail: "" }),
       selfcareChips: simple(src.selfcareChips),
       feelings: simple(src.feelings),
       defects: src.defects.map(([text, opposite]) => ({ id: uid(), text, opposite })),
@@ -58,7 +59,7 @@
     };
   }
   const LISTS = {
-    ninePoints: { title: "Tagesfokus – Nur für heute", grouped: false },
+    ninePoints: { title: "Gestern – Heute – Morgen / Nur für heute", grouped: false, detail: true },
     selfcareChips: { title: "Selbstfürsorge – Schnellauswahl", grouped: false },
     affirmations: { title: "Kraftsätze", grouped: true },
     quotes: { title: "Sprüche", grouped: true },
@@ -84,7 +85,7 @@
       quoteOfDay: null, // { date, id }
       days: {},
       library: [], // { id, title, name, size, pages, addedAt, lastPage } – PDF-Dateien liegen separat in IndexedDB
-      meta: { lastBackupAt: null, v1ImportedAt: null, contentRev: 3 }
+      meta: { lastBackupAt: null, v1ImportedAt: null, contentRev: 4 }
     };
   }
 
@@ -103,6 +104,58 @@
       prayed: false, help: "",
       talked: null, talkedWho: "", talkedWhy: "", amend: null, amendWhat: "", amendDone: false,
       newcomerCalled: null, newcomerName: "" };
+  }
+
+  // ---------- Einmalige Ergänzung der Inhalte für 2.8 ----------
+  // Standardtexte bis 2.7: Was davon fehlt, hat jemand bewusst gelöscht – das bleibt gelöscht.
+  const REV3 = {"ninePoints": ["Nur für heute will ich versuchen, nur diesen einen Tag zu durchleben.", "Nur für heute will ich glücklich sein.", "Nur für heute will ich mich nach den Tatsachen richten.", "Nur für heute will ich versuchen, meinen Geist zu stärken.", "Nur für heute will ich meine Seele trainieren (3 Arten...).", "Nur für heute will ich angenehm wirken.", "Nur für heute soll mein Programm stehen – nicht zwingend strikt eingehalten, aber klar.", "Nur für heute will ich meine ruhige halbe Stunde haben.", "Nur für heute will ich nicht ängstlich sein."], "quotes": ["Entweder bin ich in der Angst oder im Vertrauen.", "Mut ist Angst, die gebetet hat.", "Handle und die Gefühle werden folgen!", "Ich bin nicht das, was Angst hat. Ich bin das, was fühlt und trotzdem geht.", "Wenn du deinen Arsch retten willst, musst du dein Gesicht verlieren.", "Ehrlichkeit ist die Verbindung zur Wirklichkeit.", "Wir sind nur so krank wie unsere Geheimnisse.", "Higher Power ist schlauer!", "Gott gibt mir nicht, was ich will. Gott gibt mir, was ich brauche.", "Gott wohnt in der Pause.", "Tu was, dann tut sich was!", "Das Wichtigste zuerst!", "Keep it simple!", "Nur für heute!", "AA lebt vom Mitmachen und nicht vom Mitdenken.", "Mangel an Kraft – das war unser Dilemma.", "Liebe fängt immer bei mir selbst an.", "Keine Genesung ohne Vergebung.", "Heilung erfolgt von innen nach außen.", "Ziele aufgeben ist der Schlüssel. Loslassen.", "Du siehst die Welt nicht, wie sie ist. Du siehst die Welt wie du bist.", "Wenn es hysterisch ist, ist es historisch.", "Ich hatte Angst vor dem nüchternen Leben, weil ich es nicht kannte.", "Ich habe mich aussuchen lassen."], "affirmations": ["Ich darf langsam sein und trotzdem Großes bewegen.", "Meine Gesundheit steht an erster Stelle – ich sorge liebevoll für mich.", "Ich schenke mir Zeit, um aufzutanken.", "Ich achte auf die Signale meines Körpers und handle entsprechend.", "Gelassenheit ist eine Stärke, die ich jeden Tag kultiviere.", "Ich nehme nur das auf, was mir guttut.", "Ich erlaube mir, Nein zu sagen, wenn es nötig ist.", "Pausen sind produktiv – ich genieße sie bewusst.", "Ich bin genug, genauso wie ich bin.", "Meine Gefühle sind wertvolle Wegweiser – ich darf sie fühlen.", "Ich darf ich selbst sein, ohne mich zu erklären.", "Ich höre auf meine innere Stimme und vertraue ihr.", "Es ist in Ordnung, nicht perfekt zu sein.", "Ich erlaube mir, echt zu sein, auch wenn es Mut kostet.", "Ich bin ein einzigartiger Mensch mit wertvollen Gaben.", "Ich akzeptiere meine Schwächen und feiere meine Stärken.", "Ich entdecke jeden Tag neue Gründe, dankbar zu sein.", "Das Leben schenkt mir immer wieder neue Möglichkeiten.", "Ich lasse mich von Freude und Leichtigkeit führen.", "Ich sehe die Schönheit in kleinen Momenten.", "Jeder Tag birgt eine Chance für Wunder.", "Ich bin dankbar für all das Gute, das in meinem Leben ist.", "Ich feiere die kleinen Erfolge und Fortschritte.", "Das Leben darf leicht sein – ich lasse es zu.", "Ich habe die Kraft, auch schwierige Situationen zu meistern.", "Ich wachse mit jeder Herausforderung, die mir begegnet.", "Ich handle aus meiner inneren Stärke und Klarheit.", "Ich darf Fehler machen und daraus lernen.", "Ich bin ein kraftvoller Mensch, der seinen eigenen Weg geht.", "Ich lasse mich von Angst nicht bremsen, sondern leiten.", "Mein Mut führt mich zu neuen Möglichkeiten.", "Ich vertraue auf meine Fähigkeit, Lösungen zu finden.", "Ich kommuniziere klar und liebevoll.", "Ich bin für andere da, ohne mich selbst zu verlieren.", "Ich ziehe Menschen in mein Leben, die mich unterstützen.", "Ich lasse los, was mir nicht mehr guttut.", "Meine Beziehungen nähren mich und geben mir Energie.", "Ich nehme die Liebe an, die mir gegeben wird.", "Ich gebe, ohne mich dabei zu erschöpfen.", "Ich erlaube mir, Grenzen zu setzen und zu schützen.", "Ich bin im Hier und Jetzt, genau wo ich sein soll.", "Ich konzentriere mich auf das, was mir wichtig ist.", "Ich achte darauf, wo ich meine Energie investiere.", "Ich lasse los, was außerhalb meiner Kontrolle liegt.", "Jeder Atemzug bringt mich zurück in meine Mitte.", "Ich wähle meine Gedanken bewusst und liebevoll.", "Ich sehe das Gute in mir und in anderen.", "Mein Fokus liegt auf dem, was wirklich zählt."]};
+  const normText = (s) => String(s || "").toLowerCase().replace(/[„“"'’‚‘!?.…,;:–—-]/g, " ").replace(/\s+/g, " ").trim();
+  function mergeGrouped(list, defaults, oldTexts, renames, moves, replaces) {
+    list.forEach((x) => { if (renames[x.cat]) x.cat = renames[x.cat]; });
+    // geänderte Wortlaute (nur, wenn der neue Text noch nicht da ist)
+    for (const [from, to] of replaces) {
+      const it = list.find((x) => normText(x.text) === normText(from));
+      if (it && !list.some((y) => normText(y.text) === normText(to))) it.text = to;
+    }
+    // Umzüge: nur, wenn der Eintrag noch in seiner bisherigen Standard-Kategorie steht
+    for (const [text, fromCat, toCat] of moves) {
+      const it = list.find((x) => normText(x.text) === normText(text));
+      if (it && it.cat === fromCat) it.cat = toCat;
+    }
+    // neue Standardinhalte ergänzen
+    const old = new Set(oldTexts.map(normText).concat(replaces.map(([, to]) => normText(to))));
+    const have = new Set(list.map((x) => normText(x.text)));
+    for (const [cat, items] of Object.entries(defaults)) for (const text of items) {
+      const n = normText(text);
+      if (old.has(n) || have.has(n)) continue;
+      list.push({ id: uid(), cat, text, fav: false });
+      have.add(n);
+    }
+    // Reihenfolge der Kategorien wie im Standard, eigene Kategorien dahinter
+    const order = Object.keys(defaults);
+    const rank = (c) => { const i = order.indexOf(c); return i < 0 ? order.length : i; };
+    const sorted = list.map((x, i) => [x, i]).sort((a, b) => rank(a[0].cat) - rank(b[0].cat) || a[1] - b[1]).map((p) => p[0]);
+    list.splice(0, list.length, ...sorted);
+  }
+  function migrateContentRev4(c) {
+    const D = window.AA_DEFAULTS;
+    mergeGrouped(c.quotes, D.quotes, REV3.quotes,
+      { "Ego, Demut & Ehrlichkeit": "Ego & Demut", "Leiden, Loslassen & Transformation": "Leiden & Transformation" },
+      [["Mangel an Kraft – das war unser Dilemma.", "Nüchternheit & Programm", "Alkohol & Kapitulation"],
+        ["Ehrlichkeit ist die Verbindung zur Wirklichkeit.", "Ego & Demut", "Ehrlichkeit & Scham"],
+        ["Wir sind nur so krank wie unsere Geheimnisse.", "Ego & Demut", "Ehrlichkeit & Scham"],
+        ["Ziele aufgeben ist der Schlüssel. Loslassen.", "Leiden & Transformation", "Loslassen & Erwartungen"],
+        ["Wenn es hysterisch ist, ist es historisch.", "Erkenntnis & Weisheit", "Gefühle"]],
+      [["Ich bin nicht das, was Angst hat. Ich bin das, was fühlt und trotzdem geht.",
+        "Ich bin nicht das, was Angst hat. Ich bin das, was die Angst spürt. Ich bin bereit zu sein."]]);
+    mergeGrouped(c.affirmations, D.affirmations, REV3.affirmations,
+      { "Authentizität & Selbstakzeptanz": "Selbstwert & Echtsein", "Achtsamkeit & Fokus": "Achtsamkeit & Ankerpunkt" }, [], []);
+    // Neun Punkte: neuer Wortlaut und ausführlicher Text, wo der Satz noch der Standard ist
+    const np = c.ninePoints || [];
+    D.ninePoints.forEach(([text, detail], i) => {
+      const it = np.find((x) => normText(x.text) === normText(text)) || np.find((x) => normText(x.text) === normText(REV3.ninePoints[i]));
+      if (it) { it.text = text; if (!(it.detail || "").trim()) it.detail = detail; }
+    });
   }
 
   // Fehlende Felder ergänzen (z. B. nach Import älterer Backups)
@@ -128,6 +181,12 @@
       // 2.5: neue Rückschau-Fragen in Ich-Form, „Heute war ich …“ entfällt
       out.content.s11Evening = window.AA_DEFAULTS.s11Evening.map((text) => ({ id: uid(), text }));
       out.meta.contentRev = 3;
+    }
+    if (out.meta.contentRev < 4) {
+      // 2.8: Sprüche und Kraftsätze neu geordnet und ergänzt, neun Punkte mit ausführlichem Text
+      migrateContentRev4(out.content);
+      out.quoteQueue = []; // neu mischen, damit die neuen Sprüche bald drankommen
+      out.meta.contentRev = 4;
     }
     delete out.content.s11Flags;
     out.library = Array.isArray(st.library) ? st.library : [];
